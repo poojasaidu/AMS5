@@ -1,0 +1,226 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Faculty Attendance System</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{font-family:Arial,system-ui;background:#f6f8fb;margin:0;padding:18px}
+    .top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+    button{padding:10px 14px;border-radius:8px;border:none;cursor:pointer;font-weight:600}
+    #pinBtn{background:#ff7043;color:#fff} #qrBtn{background:#42a5f5;color:#fff}
+    #finalBtn{background:#7b1fa2;color:#fff} #exportBtn{background:#2e7d32;color:#fff}
+    #codeBox{margin-top:12px;font-weight:700}
+    #qrContainer{margin-top:12px}
+    table{border-collapse:collapse;width:100%;margin-top:16px;background:#fff}
+    th,td{padding:10px;border:1px solid #e0e0e0;text-align:left}
+    .removeBtn{background:#d32f2f;color:#fff;padding:6px;border-radius:6px;border:none;cursor:pointer}
+    .small{font-size:13px;color:#555}
+  </style>
+
+  <!-- dependencies -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+</head>
+<body>
+  <h2>Faculty Panel</h2>
+  <div class="small">Faculty: <b id="facLabel"></b></div>
+
+  <div class="top" style="margin-top:10px;">
+    <button id="pinBtn">Generate 6-Digit PIN</button>
+    <button id="qrBtn">Generate QR Code</button>
+    <button id="finalBtn">FINAL SUBMIT</button>
+    <button id="exportBtn">EXPORT CSV</button>
+  </div>
+
+  <div id="codeBox" class="small"></div>
+
+  <div id="qrContainer" style="display:none;margin-top:12px">
+    <div id="qrcode"></div>
+  </div>
+
+  <div id="finalMsg" style="margin-top:10px;color:green;font-weight:700"></div>
+
+  <h3 style="margin-top:18px">Students Submitted</h3>
+  <table id="attTable">
+    <thead><tr><th>Roll</th><th>Name</th><th>Time</th><th>Method</th><th>Action</th></tr></thead>
+    <tbody id="attBody"></tbody>
+  </table>
+
+<script>
+  // Firebase config (compat)
+  const firebaseConfig = {
+    apiKey: "AIzaSyDeLqOuca8tge4tOpgD7LKPIFubLew6ljQ",
+    authDomain: "attendance-management-sy-da7cd.firebaseapp.com",
+    databaseURL: "https://attendance-management-sy-da7cd-default-rtdb.firebaseio.com",
+    projectId: "attendance-management-sy-da7cd",
+    storageBucket: "attendance-management-sy-da7cd.firebasestorage.app",
+    messagingSenderId: "222467905728",
+    appId: "1:222467905728:web:e3a6b729c7d8b813497525",
+    measurementId: "G-H6R4YFBNMB"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  const facId = localStorage.getItem('faculty_id') || 'faculty_default';
+  const facName = localStorage.getItem('faculty_name') || facId;
+  document.getElementById('facLabel').innerText = `${facName} (${facId})`;
+
+  const pinBtn = document.getElementById('pinBtn');
+  const qrBtn = document.getElementById('qrBtn');
+  const finalBtn = document.getElementById('finalBtn');
+  const exportBtn = document.getElementById('exportBtn');
+  const codeBox = document.getElementById('codeBox');
+  const qrContainer = document.getElementById('qrContainer');
+  const qrcodeDiv = document.getElementById('qrcode');
+  const finalMsg = document.getElementById('finalMsg');
+  const attBody = document.getElementById('attBody');
+
+  const facultyRef = db.ref('attendance/faculty/' + facId);
+  const studentsRef = db.ref('attendance/faculty/' + facId + '/students');
+  const pinRef = db.ref('attendance/faculty/' + facId + '/activePin');
+  const qrRef = db.ref('attendance/faculty/' + facId + '/activeQR');
+  const attemptsRef = db.ref('attendance/faculty/' + facId + '/attempts');
+  const finalRef = db.ref('attendance/faculty/' + facId + '/final');
+
+  // ensure attempts & final exist
+  attemptsRef.get().then(s => { if (!s.exists()) attemptsRef.set(0); });
+  finalRef.get().then(s => { if (!s.exists()) finalRef.set(false); });
+
+  // watch final
+  finalRef.on('value', s => {
+    const v = s.val();
+    if (v === true) {
+      lockUIAfterFinal();
+      finalMsg.innerText = 'Attendance finalized and locked.';
+    } else {
+      finalMsg.innerText = '';
+    }
+  });
+
+  // watch students realtime
+  studentsRef.on('value', snap => {
+    const obj = snap.val() || {};
+    const list = Object.keys(obj).map(k => ({ id:k, ...obj[k] }));
+    renderTable(list);
+  });
+
+  function renderTable(list) {
+    attBody.innerHTML = '';
+    for (let i = list.length - 1; i >= 0; i--) {
+      const s = list[i];
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${s.roll}</td><td>${s.name}</td><td>${s.time || ''}</td><td>${s.method || ''}</td>
+                      <td>${ (s.final) ? '' : `<button class="removeBtn" data-id="${s.id}">REMOVE</button>` }</td>`;
+      attBody.appendChild(tr);
+    }
+    document.querySelectorAll('.removeBtn').forEach(b=>{
+      b.onclick = () => {
+        const id = b.getAttribute('data-id');
+        db.ref('attendance/faculty/' + facId + '/students/' + id).remove();
+      };
+    });
+  }
+
+  function lockUIAfterFinal() {
+    pinBtn.disabled = true;
+    qrBtn.disabled = true;
+    finalBtn.disabled = true;
+    codeBox.innerText = 'Attendance locked.';
+    qrContainer.style.display = 'none';
+  }
+
+  // PIN generation
+  pinBtn.addEventListener('click', async () => {
+    const attemptsSnap = await attemptsRef.get();
+    let attempts = attemptsSnap.exists() ? attemptsSnap.val() : 0;
+    if (attempts >= 2) { alert('2 attempts used'); pinBtn.disabled = true; return; }
+
+    attempts++;
+    attemptsRef.set(attempts);
+
+    const pin = String(Math.floor(100000 + Math.random()*900000));
+    const expiry = Date.now() + 15000;
+
+    await pinRef.set({ pin, expiry });
+    await qrRef.set(null); // clear QR if any
+
+    codeBox.innerText = `PIN: ${pin} (valid 15s)`;
+    qrContainer.style.display = 'none';
+    qrcodeDiv.innerHTML = '';
+    pinBtn.disabled = true;
+
+    const t = setInterval(async () => {
+      if (Date.now() > expiry) {
+        clearInterval(t);
+        await pinRef.set(null);
+        codeBox.innerText = 'PIN expired';
+        const aSnap = await attemptsRef.get();
+        const a = aSnap.exists()? aSnap.val():0;
+        if (a < 2) pinBtn.disabled = false;
+      } else {
+        const remaining = Math.ceil((expiry - Date.now())/1000);
+        codeBox.innerText = `PIN: ${pin} (expires in ${remaining}s)`;
+      }
+    }, 250);
+  });
+
+  // QR generation
+  qrBtn.addEventListener('click', async () => {
+    const token = 'QR-' + Math.floor(100000 + Math.random()*900000);
+    const expiry = Date.now() + 15000;
+
+    await qrRef.set({ token, expiry });
+    await pinRef.set(null);
+
+    qrcodeDiv.innerHTML = '';
+    new QRCode(qrcodeDiv, { text: token, width:180, height:180 });
+    qrContainer.style.display = 'block';
+    codeBox.innerText = `QR active (15s)`;
+    qrBtn.disabled = true;
+
+    const t = setInterval(async () => {
+      if (Date.now() > expiry) {
+        clearInterval(t);
+        await qrRef.set(null);
+        qrcodeDiv.innerHTML = '';
+        qrContainer.style.display = 'none';
+        codeBox.innerText = 'QR expired';
+        qrBtn.disabled = false;
+      } else {
+        const remaining = Math.ceil((expiry - Date.now())/1000);
+        codeBox.innerText = `QR active (expires in ${remaining}s)`;
+      }
+    }, 250);
+  });
+
+  // FINAL submit
+  finalBtn.addEventListener('click', async () => {
+    const date = prompt('Enter attendance date (DD/MM/YYYY):');
+    if (!date || !/^\d{2}\/\d{2}\/\d{4}$/.test(date)) { alert('Invalid date'); return; }
+    const studentsSnap = await studentsRef.get();
+    const data = studentsSnap.exists() ? studentsSnap.val() : {};
+    const key = 'attendance_record_' + facId + '_' + date.replace(/\//g,'-');
+    await db.ref('records/' + key).set(data);
+    await finalRef.set(true);
+    alert('Final attendance saved for ' + date);
+  });
+
+  // EXPORT CSV
+  exportBtn.addEventListener('click', async () => {
+    const snap = await studentsRef.get();
+    const obj = snap.exists() ? snap.val() : {};
+    const rows = [['Roll','Name','Time','Method']];
+    Object.values(obj).forEach(r => rows.push([r.roll, r.name, r.time, r.method || '']));
+    const csv = rows.map(r => r.map(c=> `"${String(c).replace(/"/g,'""')}"`).join(',')).join('\n');
+    const blob = new Blob([csv], {type:'text/csv'});
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `attendance_${facId}_${new Date().toISOString().slice(0,10)}.csv`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+</script>
+</body>
+</html>

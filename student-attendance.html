@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Student Attendance</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{font-family:Arial,system-ui;background:#fff;padding:18px}
+    input{padding:10px;border-radius:8px;border:1px solid #ccc;width:220px}
+    button{padding:10px 14px;border-radius:8px;border:none;background:#1976d2;color:#fff;cursor:pointer}
+    #msg{margin-top:12px;font-weight:700}
+  </style>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+</head>
+<body>
+  <h2 id="wel">Welcome Student</h2>
+  <div id="details" class="small"></div>
+
+  <div id="status" style="margin-top:12px">Waiting for faculty activation (PIN or QR)...</div>
+
+  <div id="pinSection" style="display:none;margin-top:12px;">
+    <input id="pinInput" maxlength="6" placeholder="Enter 6-digit PIN" />
+    <button id="pinSubmit">Submit PIN</button>
+  </div>
+
+  <div style="margin-top:12px;">
+    <button id="openScannerBtn">Open QR Scanner</button>
+  </div>
+
+  <div id="msg"></div>
+
+<script>
+  const firebaseConfig = {
+    apiKey: "AIzaSyDeLqOuca8tge4tOpgD7LKPIFubLew6ljQ",
+    authDomain: "attendance-management-sy-da7cd.firebaseapp.com",
+    databaseURL: "https://attendance-management-sy-da7cd-default-rtdb.firebaseio.com",
+    projectId: "attendance-management-sy-da7cd",
+    storageBucket: "attendance-management-sy-da7cd.firebasestorage.app",
+    messagingSenderId: "222467905728",
+    appId: "1:222467905728:web:e3a6b729c7d8b813497525",
+    measurementId: "G-H6R4YFBNMB"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  const studentName = localStorage.getItem('student_name') || 'Student';
+  const studentRoll = localStorage.getItem('student_roll') || 'Unknown';
+  document.getElementById('wel').innerText = `Welcome ${studentName}`;
+  document.getElementById('details').innerText = `Roll: ${studentRoll}`;
+
+  const pinSection = document.getElementById('pinSection');
+  const pinSubmit = document.getElementById('pinSubmit');
+  const msg = document.getElementById('msg');
+  const openScannerBtn = document.getElementById('openScannerBtn');
+
+  // Search across faculties for any active PIN/QR
+  async function findActive() {
+    const snap = await db.ref('attendance/faculty').get();
+    const facs = snap.exists() ? snap.val() : {};
+    let activePin = null;
+    let activeQR = null;
+    for (const fid in facs) {
+      const f = facs[fid];
+      if (f && f.activePin && f.activePin.pin && Date.now() < f.activePin.expiry) {
+        activePin = { fac: fid, pin: f.activePin.pin, expiry: f.activePin.expiry };
+      }
+      if (f && f.activeQR && f.activeQR.token && Date.now() < f.activeQR.expiry) {
+        activeQR = { fac: fid, token: f.activeQR.token, expiry: f.activeQR.expiry };
+      }
+    }
+    return { activePin, activeQR };
+  }
+
+  // UI update
+  async function updateUI() {
+    const { activePin, activeQR } = await findActive();
+    if (activePin) {
+      document.getElementById('status').innerText = `PIN active for faculty ${activePin.fac} - expires ${(Math.ceil((activePin.expiry-Date.now())/1000))}s`;
+      pinSection.style.display = 'block';
+      pinSection.dataset.fac = activePin.fac;
+      pinSection.dataset.pin = activePin.pin;
+      pinSection.dataset.expiry = activePin.expiry;
+    } else {
+      pinSection.style.display = 'none';
+    }
+    if (activeQR) {
+      document.getElementById('status').innerText = `QR active for faculty ${activeQR.fac} - open scanner to scan`;
+    }
+    if (!activePin && !activeQR) {
+      document.getElementById('status').innerText = 'Waiting for faculty activation (PIN or QR)...';
+    }
+  }
+  setInterval(updateUI, 1000);
+  updateUI();
+
+  // PIN submission
+  pinSubmit.addEventListener('click', async () => {
+    const entered = document.getElementById('pinInput').value.trim();
+    const pin = pinSection.dataset.pin;
+    const expiry = parseInt(pinSection.dataset.expiry || '0');
+    const fid = pinSection.dataset.fac;
+    if (!pin) return alert('No active PIN presently.');
+    if (Date.now() > expiry) return alert('PIN expired.');
+    if (entered !== pin) { msg.innerText = 'Incorrect PIN ✖'; return; }
+
+    // prevent duplicate
+    const studentsRef = db.ref('attendance/faculty/' + fid + '/students');
+    const snap = await studentsRef.orderByChild('roll').equalTo(studentRoll).get();
+    if (snap.exists()) { msg.innerText = 'You already submitted attendance ✔'; return; }
+
+    const pushRef = studentsRef.push();
+    await pushRef.set({ roll: studentRoll, name: studentName, time: new Date().toLocaleTimeString(), method:'PIN' });
+    msg.innerText = 'Attendance recorded via PIN ✔';
+  });
+
+  // Open scanner (new tab)
+  openScannerBtn.addEventListener('click', () => {
+    window.open('qr-scan.html', '_blank');
+  });
+</script>
+</body>
+</html>

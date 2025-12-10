@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>Login - Attendance</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{font-family:Arial,system-ui;background:#f3f6fb;margin:0;display:flex;align-items:center;justify-content:center;height:100vh}
+    .card{background:#fff;padding:22px;border-radius:12px;box-shadow:0 6px 20px rgba(0,0,0,.06);width:360px}
+    input,select,button{width:100%;padding:10px;margin-top:8px;border-radius:8px;border:1px solid #ddd;font-size:15px}
+    button{cursor:pointer;background:#1976d2;color:#fff;border:none}
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h2 style="margin:0 0 8px 0">Attendance Login</h2>
+
+    <label>Role</label>
+    <select id="role">
+      <option value="">-- Select role --</option>
+      <option value="student">Student</option>
+      <option value="faculty">Faculty</option>
+    </select>
+
+    <input id="name" placeholder="Your name" />
+    <input id="idInput" placeholder="Roll (student) or Faculty ID" />
+    <input id="password" placeholder="Password (demo)" type="password" />
+
+    <button id="loginBtn">Login</button>
+    <p style="font-size:13px;color:#555;margin-top:10px">Students → <b>student-attendance.html</b>, Faculty → <b>attendance-system.html</b></p>
+  </div>
+
+  <!-- Firebase compat -->
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+  <script>
+    const firebaseConfig = {
+      apiKey: "AIzaSyDeLqOuca8tge4tOpgD7LKPIFubLew6ljQ",
+      authDomain: "attendance-management-sy-da7cd.firebaseapp.com",
+      databaseURL: "https://attendance-management-sy-da7cd-default-rtdb.firebaseio.com",
+      projectId: "attendance-management-sy-da7cd",
+      storageBucket: "attendance-management-sy-da7cd.firebasestorage.app",
+      messagingSenderId: "222467905728",
+      appId: "1:222467905728:web:e3a6b729c7d8b813497525",
+      measurementId: "G-H6R4YFBNMB"
+    };
+    firebase.initializeApp(firebaseConfig);
+    const db = firebase.database();
+  </script>
+
+  <script>
+    document.getElementById('loginBtn').addEventListener('click', async () => {
+      const role = document.getElementById('role').value;
+      const name = document.getElementById('name').value.trim();
+      const id = document.getElementById('idInput').value.trim();
+
+      if (!role || !name || !id) { alert('Please choose role and enter name & id'); return; }
+
+      if (role === 'student') {
+        localStorage.setItem('student_name', name);
+        localStorage.setItem('student_roll', id);
+        // redirect to student page
+        window.location.href = 'student-attendance.html';
+      } else {
+        localStorage.setItem('faculty_name', name);
+        localStorage.setItem('faculty_id', id);
+        // ensure faculty node exists with attempts and final flag
+        const facRef = db.ref('attendance/faculty/' + id);
+        const snap = await facRef.get();
+        if (!snap.exists()) {
+          await facRef.set({ attempts: 0, final: false });
+        }
+        window.location.href = 'attendance-system.html';
+      }
+    });
+  </script>
+</body>
+</html>

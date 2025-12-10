@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8"/>
+  <title>QR Display</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+
+  <!-- High Quality QR Generator -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/qrious/4.0.2/qrious.min.js"></script>
+
+  <!-- Firebase -->
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.6.1/firebase-database-compat.js"></script>
+
+  <style>
+    body { font-family: Arial; padding: 20px; text-align: center; }
+    #qrCanvas { border: 2px solid #000; margin-top: 20px; }
+    #info { margin-top: 15px; font-size: 20px; font-weight: bold; }
+  </style>
+</head>
+<body>
+
+<h2>FACULTY QR CODE</h2>
+
+<canvas id="qrCanvas" width="400" height="400"></canvas>
+<div id="info"></div>
+
+<script>
+  /* ------------------ FIREBASE --------------------- */
+  const firebaseConfig = {
+    apiKey: "AIzaSyDeLqOuca8tge4tOpgD7LKPIFubLew6ljQ",
+    authDomain: "attendance-management-sy-da7cd.firebaseapp.com",
+    databaseURL: "https://attendance-management-sy-da7cd-default-rtdb.firebaseio.com",
+    projectId: "attendance-management-sy-da7cd",
+    storageBucket: "attendance-management-sy-da7cd.firebasestorage.app",
+    messagingSenderId: "222467905728",
+    appId: "1:222467905728:web:e3a6b729c7d8b813497525",
+    measurementId: "G-H6R4YFBNMB"
+  };
+  firebase.initializeApp(firebaseConfig);
+  const db = firebase.database();
+
+  const info = document.getElementById("info");
+  const qrCanvas = document.getElementById("qrCanvas");
+
+  // High quality QR generator
+  const qr = new QRious({
+    element: qrCanvas,
+    size: 400,
+    level: "H"  // Highest QR quality
+  });
+
+  db.ref("current_global_qr").on("value", snap => {
+    const data = snap.val();
+
+    if (!data || !data.token) {
+      info.innerHTML = "No active QR code";
+      qr.value = "";
+      return;
+    }
+
+    qr.value = data.token;
+
+    info.innerHTML =
+      "Expires at: " + new Date(data.expiry).toLocaleTimeString();
+  });
+</script>
+
+</body>
+</html>
